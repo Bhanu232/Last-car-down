@@ -1,0 +1,11 @@
+{
+  "name": "last-car-down",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Only needed for the tests and for redrawing the posters: offline copies of the 3D library and fonts.",
+  "devDependencies": {
+    "@fontsource/alegreya-sans": "^5.3.1",
+    "@fontsource/federo": "^5.3.1",
+    "three": "0.186.1"
+  }
+}
