@@ -1,0 +1,879 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <title>Last Car Down</title>
+    <meta
+      name="claude:search"
+      content="A playable 3D story game in the browser: a third-person narrative adventure with exploration, dialogue choices and several endings. You are Edda, an engineer sent to switch off a mountain cable-car station on its last night, who can hear what objects remember. Painted, gouache-like graphics, snow, warm lamps and an original waltz. Also called: cable car game, choice-driven adventure, interactive drama."
+    />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      rel="stylesheet"
+      href="https://fonts.googleapis.com/css2?family=Federo&family=Alegreya+Sans:ital,wght@0,400;0,500;0,700;1,400;1,500&display=swap"
+    />
+    <style>
+      /* One night palette in both themes: enamel green, ticket cream, line vermilion, brass. */
+      :root {
+        color-scheme: dark;
+        --ink: #121b28;
+        --night: #16264a;
+        --plate: #24413a;
+        --cream: #f6ecd0;
+        --paper: #efe0b8;
+        --ver: #c9462c;
+        --brass: #d8a748;
+        --display: Federo, 'Trebuchet MS', sans-serif;
+        --body: 'Alegreya Sans', 'Segoe UI', sans-serif;
+        --st: env(safe-area-inset-top, 0px);
+        --sb: env(safe-area-inset-bottom, 0px);
+        --sl: env(safe-area-inset-left, 0px);
+        --sr: env(safe-area-inset-right, 0px);
+      }
+      * {
+        box-sizing: border-box;
+        min-width: 0;
+      }
+      html,
+      body {
+        height: 100%;
+        margin: 0;
+        background: var(--ink);
+        color: var(--cream);
+        font: 17px/1.45 var(--body);
+        overflow: hidden;
+        overscroll-behavior: none;
+        -webkit-user-select: none;
+        user-select: none;
+        -webkit-tap-highlight-color: transparent;
+      }
+      button {
+        font: inherit;
+        color: inherit;
+        border: 0;
+        background: none;
+        cursor: pointer;
+        padding: 0;
+        text-align: left;
+      }
+      button:focus-visible,
+      input:focus-visible {
+        outline: 3px solid var(--brass);
+        outline-offset: 3px;
+      }
+      h1,
+      h2,
+      h3 {
+        font-family: var(--display);
+        font-weight: 400;
+        margin: 0;
+        line-height: 1.05;
+      }
+      [hidden] {
+        display: none !important;
+      }
+      .plate {
+        background: var(--plate);
+        color: var(--cream);
+        border-radius: 8px;
+        box-shadow:
+          inset 0 0 0 3px var(--plate),
+          inset 0 0 0 5px #f6ecd0cc,
+          0 6px 18px #0007;
+      }
+      .stub {
+        position: relative;
+        display: block;
+        background: var(--paper);
+        color: #22303a;
+        -webkit-mask:
+          radial-gradient(circle 8px at 0 50%, #0000 96%, #000) left/51% 100% no-repeat,
+          radial-gradient(circle 8px at 100% 50%, #0000 96%, #000) right/51% 100% no-repeat;
+        mask:
+          radial-gradient(circle 8px at 0 50%, #0000 96%, #000) left/51% 100% no-repeat,
+          radial-gradient(circle 8px at 100% 50%, #0000 96%, #000) right/51% 100% no-repeat;
+      }
+      #view {
+        position: fixed;
+        inset: 0;
+        width: 100%;
+        height: 100%;
+        display: block;
+        touch-action: none;
+        outline: 0;
+      }
+      @media (prefers-reduced-motion: reduce) {
+        *,
+        *::before,
+        *::after {
+          animation: none !important;
+          transition: none !important;
+        }
+      }
+    </style>
+  </head>
+  <body>
+    <canvas id="view" tabindex="0" aria-label="Game view"></canvas>
+
+    <!-- ─── Title ─────────────────────────────────────────────────────────── -->
+    <style>
+      #title {
+        position: fixed;
+        inset: 0;
+        display: grid;
+        grid-template-rows: 1fr auto;
+        padding: calc(var(--st) + 5vh) calc(var(--sr) + max(5vw, 20px)) calc(var(--sb) + 5vh)
+          calc(var(--sl) + max(5vw, 20px));
+        z-index: 30;
+        transition: opacity 1.1s;
+      }
+      #title.off {
+        opacity: 0;
+        pointer-events: none;
+      }
+      #poster {
+        position: absolute;
+        inset: 0;
+        width: 100%;
+        height: 100%;
+        transition: opacity 1.6s;
+      }
+      #poster.off {
+        opacity: 0;
+      }
+      #title::after {
+        content: '';
+        position: absolute;
+        inset: 0;
+        pointer-events: none;
+        background: linear-gradient(75deg, #0d1730e6 0, #0d173099 32%, #0d173000 62%);
+      }
+      #title > div {
+        position: relative;
+        z-index: 2;
+      }
+      #title h1 {
+        font-size: clamp(52px, 10.5vw, 132px);
+        line-height: 0.92;
+        color: var(--cream);
+        max-width: 6.4em;
+        text-shadow: 0 3px 0 #0d173066;
+      }
+      #title p {
+        margin: 18px 0 0;
+        max-width: 30em;
+        font-size: clamp(17px, 1.6vw, 20px);
+        color: #e6dcc4;
+      }
+      @media (max-height: 480px) {
+        #title p {
+          max-width: 17em;
+          margin-top: 10px;
+        }
+      }
+      #menu {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 14px;
+        align-items: center;
+        min-height: 58px;
+      }
+      #menu button {
+        min-height: 54px;
+        padding: 10px 30px;
+        font-family: var(--display);
+        font-size: 24px;
+        transition: transform 0.15s;
+      }
+      #menu button:hover {
+        transform: translateY(-2px);
+      }
+      #go {
+        background: var(--ver);
+        color: #fff6e0;
+        border-radius: 8px;
+        box-shadow:
+          inset 0 0 0 3px var(--ver),
+          inset 0 0 0 5px #fbeccc,
+          0 8px 22px #0006;
+      }
+      #wire {
+        flex: 1 1 100%;
+        max-width: 620px;
+      }
+      #wire svg {
+        display: block;
+        width: 100%;
+        height: 74px;
+        overflow: visible;
+      }
+      #wire span {
+        display: block;
+        font-size: 16px;
+        color: #e6dcc4;
+      }
+    </style>
+    <section id="title" aria-label="Title screen">
+      <svg id="poster" viewBox="0 0 1600 900" preserveAspectRatio="xMidYMid slice" aria-hidden="true">
+        <defs>
+          <linearGradient id="ps" x1="0" y1="0" x2="0" y2="1">
+            <stop offset="0" stop-color="#1f3b73" />
+            <stop offset=".55" stop-color="#5d7fae" />
+            <stop offset="1" stop-color="#dba48c" />
+          </linearGradient>
+        </defs>
+        <rect width="1600" height="900" fill="url(#ps)" />
+        <circle cx="1180" cy="170" r="52" fill="#f7ecd0" />
+        <path
+          d="M0 560L150 400L250 470L420 270L560 430L700 330L860 520L1010 400L1180 560L1330 430L1600 610V900H0Z"
+          fill="#8193bd"
+        />
+        <path
+          d="M420 270L350 352L390 380L420 350L460 420L500 380L560 430ZM700 330L650 366L690 400L720 380L790 470L860 520Z"
+          fill="#dfe6ee"
+        />
+        <path d="M0 690L200 560L380 660L620 500L820 680L1040 560L1290 720L1600 600V900H0Z" fill="#4c6697" />
+        <path d="M620 500L540 556L600 590L640 560L720 640L820 680Z" fill="#c4d3e2" />
+        <path d="M900 900L1060 640L1180 600H1600V900Z" fill="#e9eff4" />
+        <path d="M1060 640L1010 720L1080 760L1040 900H900Z" fill="#33476f" />
+        <rect x="1150" y="506" width="430" height="100" fill="#7a5238" />
+        <path d="M1120 500L1600 470V486L1120 520Z" fill="#f2f6f8" />
+        <rect x="1190" y="530" width="360" height="54" fill="#ffd68a" />
+        <path
+          d="M1235 530v54M1280 530v54M1325 530v54M1370 530v54M1415 530v54M1460 530v54M1505 530v54"
+          stroke="#8c4a2c"
+          stroke-width="7"
+        />
+        <path d="M0 890Q620 760 1160 520" stroke="#141d2c" stroke-width="5" fill="none" />
+        <path d="M0 820Q400 770 800 850T1600 840V900H0Z" fill="#27406c" />
+      </svg>
+      <div>
+        <h1>Last Car Down</h1>
+        <p>
+          The last night of a mountain cable line. You have come to switch it off. The station remembers more
+          than its keeper will say.
+        </p>
+      </div>
+      <div id="menu">
+        <div id="wire" role="status">
+          <svg viewBox="0 0 620 74" aria-hidden="true">
+            <path d="M6 62Q320 54 614 12" stroke="#f6ecd0" stroke-width="3" fill="none" />
+            <g id="gondola" transform="translate(6 62)">
+              <path d="M0 0V14M-7 0H7" stroke="#f6ecd0" stroke-width="3" />
+              <rect x="-17" y="13" width="34" height="25" rx="7" fill="#c9462c" />
+              <rect x="-17" y="13" width="34" height="6" rx="3" fill="#f6ecd0" />
+              <rect x="-12" y="22" width="6" height="8" rx="1.5" fill="#ffe3a0" />
+              <rect x="-3" y="22" width="6" height="8" rx="1.5" fill="#ffe3a0" />
+              <rect x="6" y="22" width="6" height="8" rx="1.5" fill="#ffe3a0" />
+            </g></svg
+          ><span id="loadmsg">Bringing the car up…</span>
+        </div>
+        <button id="go" hidden>Start</button><button id="cont" class="plate" hidden>Continue</button
+        ><button id="opts" class="plate" hidden>Settings</button>
+      </div>
+    </section>
+
+    <!-- ─── In-game overlay ───────────────────────────────────────────────── -->
+    <style>
+      #hud {
+        position: fixed;
+        inset: 0;
+        pointer-events: none;
+        z-index: 10;
+        transition: opacity 0.5s;
+      }
+      #hud.off {
+        opacity: 0;
+      }
+      #aim {
+        position: absolute;
+        left: calc(var(--sl) + 18px);
+        top: calc(var(--st) + 16px);
+        display: flex;
+        gap: 14px;
+        align-items: center;
+        padding: 10px 20px 10px 16px;
+        max-width: min(440px, calc(100vw - 100px));
+      }
+      #aim b {
+        font: 400 27px/1 var(--display);
+      }
+      #aim span {
+        font-size: 17px;
+        line-height: 1.25;
+      }
+      #aim small {
+        display: block;
+        font-size: 15px;
+        color: #d5cfb4;
+      }
+      #pause {
+        position: absolute;
+        right: calc(var(--sr) + 16px);
+        top: calc(var(--st) + 16px);
+        width: 52px;
+        height: 52px;
+        pointer-events: auto;
+        display: grid;
+        place-items: center;
+      }
+      .dot {
+        position: absolute;
+        width: 12px;
+        height: 12px;
+        margin: -6px;
+        border-radius: 50%;
+        background: var(--cream);
+        box-shadow:
+          0 0 0 3px #12283266,
+          0 0 14px 4px #ffd68a88;
+        opacity: 0;
+        transition: opacity 0.25s;
+      }
+      .dot.on {
+        opacity: 0.9;
+      }
+      .dot.hum {
+        background: #ff7a4a;
+        box-shadow:
+          0 0 0 3px #5a1d1088,
+          0 0 18px 6px #ff7a4a99;
+      }
+      #tag {
+        position: absolute;
+        transform: translate(-50%, -100%);
+        padding: 10px 14px 11px;
+        pointer-events: auto;
+        white-space: nowrap;
+        opacity: 0;
+        transition: opacity 0.16s;
+      }
+      #tag.on {
+        opacity: 1;
+      }
+      #tag:not(.on) {
+        pointer-events: none;
+      }
+      #tag h2 {
+        font-size: 20px;
+        padding: 0 4px 7px;
+      }
+      #tag button {
+        display: flex;
+        align-items: center;
+        gap: 9px;
+        min-height: 34px;
+        padding: 3px 10px 3px 4px;
+        border-radius: 5px;
+        font-size: 17px;
+        width: 100%;
+      }
+      #tag button:hover {
+        background: #ffffff1c;
+      }
+      kbd {
+        font: 400 15px/1 var(--display);
+        display: inline-grid;
+        place-items: center;
+        min-width: 25px;
+        height: 25px;
+        padding: 0 6px;
+        border-radius: 5px;
+        background: var(--cream);
+        color: #1c312b;
+      }
+      #stick {
+        position: absolute;
+        left: calc(var(--sl) + 26px);
+        bottom: calc(var(--sb) + 34px);
+        width: 124px;
+        height: 124px;
+        border-radius: 50%;
+        border: 3px solid #f6ecd055;
+        background: #12283233;
+        display: none;
+      }
+      #stick i {
+        position: absolute;
+        left: 50%;
+        top: 50%;
+        width: 52px;
+        height: 52px;
+        margin: -26px;
+        border-radius: 50%;
+        background: #f6ecd0b0;
+      }
+      .touch #stick {
+        display: block;
+      }
+      .touch kbd {
+        display: none;
+      }
+      .touch #tag button {
+        min-height: 46px;
+        font-size: 18px;
+        padding-left: 10px;
+      }
+      #hint {
+        position: absolute;
+        left: 50%;
+        bottom: calc(var(--sb) + 26px);
+        transform: translateX(-50%);
+        background: #0e1826cc;
+        padding: 9px 18px;
+        border-radius: 99px;
+        font-size: 17px;
+        transition: opacity 0.5s;
+        text-align: center;
+        max-width: 92vw;
+      }
+      #hint:empty,
+      #hint.off {
+        opacity: 0;
+      }
+    </style>
+    <div id="hud" class="off">
+      <div id="aim" class="plate"><b id="clock">22.40</b><span id="goal"></span></div>
+      <button id="pause" class="plate" aria-label="Open ticket and settings">
+        <svg width="26" height="26" viewBox="0 0 26 26" aria-hidden="true">
+          <path
+            d="M4 6h18v5a2.5 2.5 0 0 0 0 5v5H4v-5a2.5 2.5 0 0 0 0-5z"
+            fill="none"
+            stroke="#f6ecd0"
+            stroke-width="2.2"
+          />
+          <path d="M16 7v12" stroke="#f6ecd0" stroke-width="2" stroke-dasharray="2.5 2.5" />
+        </svg>
+      </button>
+      <div id="dots"></div>
+      <div id="tag" class="plate"></div>
+      <div id="stick"><i></i></div>
+      <div id="hint" class="off"></div>
+    </div>
+
+    <!-- ─── Dialogue ──────────────────────────────────────────────────────── -->
+    <style>
+      #talk {
+        position: fixed;
+        inset: auto 0 0;
+        z-index: 12;
+        padding: 0 calc(var(--sr) + 20px) calc(var(--sb) + 3.4vh) calc(var(--sl) + 20px);
+        display: grid;
+        justify-items: center;
+        pointer-events: none;
+      }
+      #talk::before {
+        content: '';
+        position: absolute;
+        inset: -60px 0 0;
+        background: linear-gradient(#0a122000, #0a1220b8 78%);
+        opacity: 0;
+        transition: opacity 0.3s;
+        z-index: -1;
+      }
+      #talk:has(#line.on)::before {
+        opacity: 1;
+      }
+      #line {
+        width: min(820px, 100%);
+        min-height: 4.2em;
+        text-align: center;
+        opacity: 0;
+        transition: opacity 0.22s;
+        text-shadow:
+          0 2px 6px #060b14,
+          0 0 2px #060b14;
+      }
+      #line.on {
+        opacity: 1;
+      }
+      #who {
+        font: 400 20px/1.2 var(--display);
+        display: block;
+        margin-bottom: 3px;
+      }
+      #txt {
+        font-size: clamp(19px, 2.1vw, 25px);
+        line-height: 1.34;
+        font-weight: 500;
+      }
+      #line.think #txt {
+        font-style: italic;
+        color: #e9dfc3;
+      }
+      #line.ghost #txt {
+        color: #ffc9a8;
+      }
+      #more {
+        display: inline-block;
+        width: 9px;
+        height: 9px;
+        margin-left: 9px;
+        border-right: 3px solid var(--brass);
+        border-bottom: 3px solid var(--brass);
+        transform: rotate(45deg);
+        opacity: 0;
+      }
+      #more.on {
+        opacity: 1;
+        animation: nod 1.1s infinite;
+      }
+      @keyframes nod {
+        50% {
+          transform: translateY(4px) rotate(45deg);
+        }
+      }
+      #picks {
+        position: fixed;
+        z-index: 14;
+        left: 50%;
+        bottom: calc(var(--sb) + 5vh);
+        transform: translateX(-50%);
+        width: min(620px, calc(100vw - 32px));
+        display: grid;
+        gap: 11px;
+      }
+      #picks p {
+        margin: 0 0 2px;
+        text-align: center;
+        font: 400 22px/1.2 var(--display);
+        text-shadow: 0 2px 8px #060b14;
+      }
+      .pick {
+        width: 100%;
+        padding: 13px 62px 14px 28px;
+        font-size: 20px;
+        line-height: 1.25;
+        font-weight: 500;
+        animation: deal 0.35s both cubic-bezier(0.2, 0.8, 0.3, 1);
+        transition:
+          transform 0.14s,
+          background 0.14s;
+      }
+      .pick::after {
+        content: '';
+        position: absolute;
+        right: 46px;
+        top: 8px;
+        bottom: 8px;
+        border-left: 3px dashed #c9462c88;
+      }
+      .pick em {
+        position: absolute;
+        right: 16px;
+        top: 50%;
+        transform: translateY(-50%);
+        font: 400 22px/1 var(--display);
+        color: var(--ver);
+        width: 18px;
+        text-align: center;
+      }
+      .pick small {
+        display: block;
+        font-size: 16px;
+        font-weight: 400;
+        color: #5b4c3a;
+      }
+      .pick:hover,
+      .pick:focus-visible {
+        background: #fbf0cf;
+        transform: translateX(6px);
+      }
+      .pick.cut {
+        background: radial-gradient(circle 9px at calc(100% - 25px) 50%, #16202a 96%, #0000) #fbf0cf;
+      }
+      .pick.cut em {
+        opacity: 0;
+      }
+      .pick.gone {
+        opacity: 0.18;
+        transform: translateX(-10px);
+      }
+      @keyframes deal {
+        from {
+          opacity: 0;
+          transform: translateY(18px);
+        }
+      }
+      #skip {
+        position: fixed;
+        right: calc(var(--sr) + 18px);
+        top: calc(var(--st) + 18px);
+        z-index: 15;
+        padding: 10px 20px;
+        min-height: 44px;
+        font-size: 17px;
+      }
+      #wait {
+        position: fixed;
+        inset: 0;
+        z-index: 11;
+        cursor: pointer;
+      }
+    </style>
+    <div id="wait" hidden></div>
+    <button id="skip" class="plate" hidden>Skip the journey up</button>
+    <div id="talk">
+      <div id="line" aria-live="polite"><span id="who"></span><span id="txt"></span><i id="more"></i></div>
+    </div>
+    <div id="picks" hidden></div>
+
+    <!-- ─── Listening ─────────────────────────────────────────────────────── -->
+    <style>
+      #tune {
+        position: fixed;
+        inset: 0;
+        z-index: 16;
+        display: grid;
+        place-items: end center;
+        padding-bottom: calc(var(--sb) + 4vh);
+        touch-action: none;
+        cursor: grab;
+      }
+      #tune:active {
+        cursor: grabbing;
+      }
+      #tune canvas {
+        width: min(560px, 96vw);
+        height: auto;
+        display: block;
+      }
+      #tune p {
+        margin: 0;
+        text-align: center;
+        font-size: 18px;
+        text-shadow: 0 2px 8px #060b14;
+        min-height: 1.5em;
+      }
+      #frag {
+        font: italic 500 clamp(20px, 2.5vw, 27px)/1.35 var(--body) !important;
+        color: #ffc9a8;
+        max-width: min(760px, 92vw);
+        min-height: 2.7em !important;
+      }
+      #settle {
+        pointer-events: auto;
+        margin: 6px auto 0;
+        padding: 8px 20px;
+        display: block;
+      }
+    </style>
+    <div id="tune" hidden>
+      <div>
+        <p id="frag"></p>
+        <canvas id="dial" width="1120" height="400"></canvas>
+        <p id="tip"></p>
+        <button id="settle" class="plate" hidden>Let it settle by itself</button>
+      </div>
+    </div>
+
+    <!-- ─── Chapter card, ticket, ending ──────────────────────────────────── -->
+    <style>
+      #card {
+        position: fixed;
+        inset: 0;
+        z-index: 20;
+        display: grid;
+        place-content: center;
+        text-align: center;
+        pointer-events: none;
+        opacity: 0;
+        transition: opacity 0.7s;
+        background: radial-gradient(ellipse at 50% 50%, #0c1424e8 0, #0c142400 72%);
+      }
+      #card.on {
+        opacity: 1;
+      }
+      #card b {
+        font: 400 clamp(84px, 17vw, 190px)/0.9 var(--display);
+        color: var(--cream);
+      }
+      #card span {
+        font: 400 clamp(22px, 3vw, 34px)/1.2 var(--display);
+        color: #ffcf8a;
+        margin-top: 10px;
+      }
+      #sheet {
+        position: fixed;
+        inset: 0;
+        z-index: 40;
+        background: #0c1424d9;
+        overflow: auto;
+        display: grid;
+        place-items: center;
+        padding: calc(var(--st) + 18px) 16px calc(var(--sb) + 18px);
+      }
+      #tk {
+        background: var(--paper);
+        color: #22303a;
+        width: min(900px, 100%);
+        border-radius: 14px;
+        padding: clamp(20px, 3.4vw, 40px);
+        position: relative;
+        box-shadow:
+          inset 0 0 0 7px var(--paper),
+          inset 0 0 0 10px #c9462c,
+          0 20px 60px #000a;
+      }
+      #tk h2 {
+        font-size: clamp(34px, 5vw, 52px);
+        color: var(--ver);
+      }
+      #tk h3 {
+        font-size: 24px;
+        margin: 22px 0 8px;
+        color: #24413a;
+      }
+      #tk .cols {
+        display: grid;
+        grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr);
+        gap: 0 38px;
+      }
+      @media (max-width: 720px) {
+        #tk .cols {
+          grid-template-columns: minmax(0, 1fr);
+        }
+      }
+      #holes {
+        list-style: none;
+        margin: 0;
+        padding: 0;
+      }
+      #holes li {
+        display: grid;
+        grid-template-columns: 34px minmax(0, 1fr);
+        gap: 4px 12px;
+        padding: 10px 0;
+        border-top: 2px dashed #c9462c66;
+      }
+      #holes li:first-child {
+        border-top: 0;
+      }
+      #holes i {
+        grid-row: 1/3;
+        width: 26px;
+        height: 26px;
+        border-radius: 50%;
+        box-shadow: inset 0 0 0 2.5px #c9462c;
+        margin-top: 1px;
+      }
+      #holes .in i {
+        background: #16202a;
+        box-shadow: inset 0 4px 5px #000;
+      }
+      #holes b {
+        font: 400 21px/1.2 var(--display);
+      }
+      #holes span {
+        grid-column: 2;
+        font-size: 17px;
+        line-height: 1.35;
+      }
+      #tk label {
+        display: grid;
+        grid-template-columns: minmax(0, 1fr) 136px;
+        align-items: center;
+        gap: 12px;
+        min-height: 44px;
+        font-size: 18px;
+      }
+      #tk input[type='range'] {
+        width: 100%;
+        accent-color: #c9462c;
+        height: 28px;
+      }
+      #tk input[type='checkbox'] {
+        justify-self: end;
+        width: 26px;
+        height: 26px;
+        accent-color: #c9462c;
+      }
+      #tk dl {
+        margin: 0;
+        display: grid;
+        grid-template-columns: auto minmax(0, 1fr);
+        gap: 6px 14px;
+        font-size: 17px;
+        align-items: center;
+      }
+      #tk dt {
+        display: flex;
+        gap: 4px;
+      }
+      #tk dd {
+        margin: 0;
+      }
+      #tk kbd {
+        background: #24413a;
+        color: var(--cream);
+      }
+      #acts {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 12px;
+        margin-top: 24px;
+      }
+      #acts button {
+        min-height: 50px;
+        padding: 8px 24px;
+        font: 400 21px/1 var(--display);
+        border-radius: 8px;
+        background: #24413a;
+        color: var(--cream);
+      }
+      #acts button:first-child {
+        background: var(--ver);
+      }
+      #end {
+        position: fixed;
+        inset: 0;
+        z-index: 18;
+        display: grid;
+        place-items: end center;
+        pointer-events: none;
+        text-align: center;
+        padding: 24px 24px calc(var(--sb) + 17vh);
+      }
+      #end p {
+        font-size: clamp(22px, 3vw, 34px);
+        line-height: 1.35;
+        max-width: 24em;
+        margin: 0;
+        opacity: 0;
+        transition: opacity 1.2s;
+        text-shadow: 0 2px 12px #060b14;
+        font-weight: 500;
+      }
+      #end p.on {
+        opacity: 1;
+      }
+      #err {
+        position: fixed;
+        inset: 0;
+        z-index: 60;
+        background: var(--night);
+        display: grid;
+        place-content: center;
+        padding: 28px;
+        text-align: center;
+        gap: 10px;
+      }
+    </style>
+    <div id="card"><b></b><span></span></div>
+    <div id="end"><p></p></div>
+    <div id="sheet" hidden>
+      <div id="tk" role="dialog" aria-modal="true" aria-label="Ticket and settings"></div>
+    </div>
+    <div id="err" hidden>
+      <h2>The car didn’t arrive</h2>
+      <p id="errmsg"></p>
+    </div>
+
+    <script type="importmap">
+      { "imports": { "three": "https://cdn.jsdelivr.net/npm/three@0.186.1/build/three.module.js" } }
+    </script>
+    <script type="module" src="js/main.js"></script>
+  </body>
+</html>
